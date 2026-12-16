@@ -7457,6 +7457,46 @@ def test_stream_messages_dedupe_inputs() -> None:
     assert chunks[0][1]["langgraph_node"] == "call_model"
 
 
+@pytest.mark.parametrize(
+    "update",
+    [
+        [
+            ("messages", [AIMessage("first", id="first")]),
+            ("messages", [AIMessage("second", id="second")]),
+        ],
+        [
+            (
+                "messages",
+                [AIMessage("first", id="first"), AIMessage("second", id="second")],
+            )
+        ],
+    ],
+)
+def test_stream_messages_command_update_pairs(update: list[tuple[str, Any]]) -> None:
+    """`Command(update=[(key, value), ...])` streams its messages like the
+    equivalent dict update, once each and in order, and the echo node that
+    receives them as input does not emit them again."""
+
+    def reply(state: MessagesState) -> Command:
+        return Command(update=update)
+
+    graph = (
+        StateGraph(MessagesState)
+        .add_sequence([("reply", reply), ("echo", lambda state: state)])
+        .add_edge(START, "reply")
+        .compile()
+    )
+
+    chunks = [
+        (msg.id, meta["langgraph_node"])
+        for _, (msg, meta) in graph.stream(
+            {"messages": []}, stream_mode="messages", subgraphs=True
+        )
+    ]
+
+    assert chunks == [("first", "reply"), ("second", "reply")]
+
+
 def test_stream_messages_dedupe_state(sync_checkpointer: BaseCheckpointSaver) -> None:
 
     to_emit = [AIMessage("bye", id="1"), AIMessage("bye again", id="2")]

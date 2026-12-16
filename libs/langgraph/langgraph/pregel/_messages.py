@@ -258,8 +258,16 @@ class StreamMessagesHandler(BaseCallbackHandler, _StreamingCallbackHandler):
             self._emit_message(meta, response)
             return
         elif isinstance(response, Sequence):
-            self._emit_messages(meta, response)
-            return
+            if response and all(
+                isinstance(item, tuple) and len(item) == 2 and isinstance(item[0], str)
+                for item in response
+            ):
+                # `Command(update=[(key, value), ...])` writes the node output as
+                # a sequence of state key/value pairs (see `_update_as_tuples`).
+                items_iter = response
+            else:
+                self._emit_messages(meta, response)
+                return
         else:
             items_iter = _state_items(response)
         ns = meta[0]
